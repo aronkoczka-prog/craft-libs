@@ -1515,7 +1515,8 @@ impl<V: NumberValue + 'static> Component for NumberField<'_, V> {
     /// A drag on the body scrubs a field that is not in edit, unless only the label scrubs; the wheel steps the value.
     fn sense(&self) -> Sense {
         let sense = Sense::CLICK | Sense::FOCUS | Sense::TAKE_FOCUS | Sense::WHEEL_Y;
-        if self.label_scrub_only { sense } else { sense | Sense::DRAG }
+        // (Android fork: no scrub there, so nothing for a drag on the body to claim: it scrolls)
+        if self.label_scrub_only || cfg!(target_os = "android") { sense } else { sense | Sense::DRAG }
     }
 
     fn measure(&mut self, cx: &MeasureCx<'_, Self>) -> Vec2 {
