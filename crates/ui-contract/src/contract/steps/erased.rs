@@ -21,10 +21,6 @@ impl<C: Component> Bound<ValueOf<C>> for C {
     }
 
     fn scrub_of(&self) -> Option<Scrub<ValueOf<C>>> {
-        // A touch screen (Android fork): a drag on a number is a scroll or a tap, never a change of the value.
-        if cfg!(target_os = "android") {
-            return None;
-        }
         self.scrub()
     }
 }

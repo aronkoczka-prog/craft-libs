@@ -1733,13 +1733,16 @@ impl<V: NumberValue + 'static> Component for NumberField<'_, V> {
             move |number| plain(number, number),
         )
         .write_from_start(move |start, number| write(start, number));
-        if !self.label_scrub_only {
+        // (Android fork: a finger drag on a number scrolls, it never sets the value: no scrub source at all, and the
+        // field is then the options bar's kind, where a tap enters the field)
+        let touch = cfg!(target_os = "android");
+        if !self.label_scrub_only && !touch {
             scrub = scrub.on_field();
         }
-        if self.scrub {
+        if self.scrub && !touch {
             scrub = scrub.by_label();
         }
-        if let Some(range) = self.popup_slider.as_ref().filter(|_| self.track > 0.0) {
+        if let Some(range) = self.popup_slider.as_ref().filter(|_| self.track > 0.0 && !touch) {
             let shown = range.start() * scale..=range.end() * scale;
             let rate = (shown.end() - shown.start()) / f64::from(self.track);
             scrub = scrub.part(SLIDER, ValueDrag::relative(rate, shown).modifiers(self.pointer_modifiers));
