@@ -67,6 +67,10 @@ bitflags! {
         /// the shape ahead of the vertical scroll regions inside it, as its horizontal scroll. Without them the shape is
         /// skipped.
         const WHEEL_SIDEWAYS_CMD = 1048576;
+        /// A drag along one axis (a horizontal slider) that a finger on a touch screen gives up when it starts out
+        /// mostly vertical: the press ends and the finger scrolls what is under it, as a finger does where nothing
+        /// takes the drag (`runtime::pointer`, one finger). A sideways start stays the shape's drag. Declared with `DRAG`.
+        const YIELDS_Y = 2097152;
     }
 }
 

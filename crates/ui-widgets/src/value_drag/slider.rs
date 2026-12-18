@@ -496,12 +496,14 @@ impl Component for Slider<'_> {
         if self.track_face.is_some() {
             cx.part(track::GROOVE, self.face_rect(cx.style, along));
         }
-        let sense = Sense::CLICK | Sense::DRAG | Sense::TAKE_FOCUS;
+        // A finger that starts out vertical on a sideways slider scrolls instead (`Sense::YIELDS_Y`).
+        let yields = if self.axis == Axis::X { Sense::YIELDS_Y } else { Sense::empty() };
+        let sense = Sense::CLICK | Sense::DRAG | Sense::TAKE_FOCUS | yields;
         let sense = if self.track_press == TrackPress::OnPress { sense | Sense::SETS_ON_PRESS } else { sense };
         cx.part(TRACK, along.area).sense(sense).value_part().pointer_only("the arrow keys step the value");
         let thumb = cx
             .part(Self::THUMB, thumb)
-            .sense(Sense::DRAG | Sense::TAKE_FOCUS)
+            .sense(Sense::DRAG | Sense::TAKE_FOCUS | yields)
             .priority(HitPriority::new(HitLevel::Handle, 0))
             .value_part()
             .pointer_only("the arrow keys step the value");

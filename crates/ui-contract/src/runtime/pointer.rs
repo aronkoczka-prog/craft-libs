@@ -180,10 +180,98 @@ pub(crate) struct Memory {
     withheld: IdMap<u64>,
     /// The touch under way, for the multi-finger tap.
     taps: Taps,
+    /// One finger on a touch screen: whether it scrolls what it drags.
+    one: OneFinger,
     /// Where the pointer's last move went, until the pointer leaves the window.
     last_move: Option<Pos2>,
     /// The pass whose move changed position or entered the viewport.
     position_changed: Option<u64>,
+}
+
+/// One finger on a touch screen. It scrolls what it drags when the drag is vertical and nothing takes it: no shape
+/// under it senses a drag (a panel's empty ground, a label, a number field), or the shape that does gives up a
+/// vertical finger ([`craft_behavior::Sense::YIELDS_Y`], a sideways slider). It then ends the presses that are open
+/// (as a second finger would: `PressCancel::Gesture`) and moves the view as the two-finger pan does. A sideways or
+/// diagonal-to-sideways start, a shape that takes the drag, a raw egui widget that does, and a second finger leave
+/// everything to the press as before.
+#[derive(Default)]
+struct OneFinger {
+    state: OneState,
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+enum OneState {
+    #[default]
+    Idle,
+    /// Down and not past slop: where it landed, and whether a vertical drag from there goes to a scroll.
+    Pending { id: TouchId, start: Pos2, yields: bool },
+    /// Past slop, mostly vertical: the finger scrolls; where it was in the last pass.
+    Scrolling { id: TouchId, last: Pos2 },
+    /// The press has it (a drag that is not the scroll's), until the finger lifts.
+    Declined { id: TouchId },
+}
+
+/// What one pass's finger events made of the single finger.
+struct OneOut {
+    /// The finger turned into a scroll in this pass: the open presses end.
+    yielded: bool,
+    /// How far the scrolling finger moved in this pass.
+    pan: Vec2,
+}
+
+impl OneFinger {
+    /// Follows the pass's finger events. `yields_at_start` says, for a finger that landed in the pass, whether a drag
+    /// from there goes to a scroll ([`touch_yields`]); `fingers_down` counts the fingers still down after the pass.
+    fn feed(&mut self, fingers: &[input::Finger], fingers_down: usize, slop: f32, yields_at_start: Option<bool>) -> OneOut {
+        let mut out = OneOut { yielded: false, pan: Vec2::ZERO };
+        for finger in fingers {
+            match (finger.phase, self.state) {
+                (TouchPhase::Start, _) => {
+                    self.state = OneState::Pending { id: finger.id, start: finger.pos, yields: yields_at_start.unwrap_or(false) };
+                }
+                (TouchPhase::Move, OneState::Pending { id, start, yields }) if id == finger.id => {
+                    let moved = finger.pos - start;
+                    if moved.length() > slop {
+                        if yields && moved.y.abs() > moved.x.abs() {
+                            self.state = OneState::Scrolling { id, last: finger.pos };
+                            out.yielded = true;
+                            out.pan += moved;
+                        } else {
+                            self.state = OneState::Declined { id };
+                        }
+                    }
+                }
+                (TouchPhase::Move, OneState::Scrolling { id, last }) if id == finger.id => {
+                    out.pan += finger.pos - last;
+                    self.state = OneState::Scrolling { id, last: finger.pos };
+                }
+                (TouchPhase::End | TouchPhase::Cancel, OneState::Pending { id, .. } | OneState::Scrolling { id, .. } | OneState::Declined { id })
+                    if id == finger.id =>
+                {
+                    self.state = OneState::Idle;
+                }
+                _ => {}
+            }
+        }
+        // Two fingers are the two-finger gestures' (pan, zoom, rotate): this one steps aside.
+        if fingers_down > 1 {
+            self.state = OneState::Idle;
+            out.pan = Vec2::ZERO;
+        }
+        out
+    }
+}
+
+/// Whether a drag of a finger that lands at `at` goes to a scroll: nothing takes the drag there, or the shape that does
+/// gives up a vertical finger. A raw egui widget that senses a drag (the canvas) takes it.
+fn touch_yields(ctx: &Context, at: Pos2, targets: PressTargets) -> bool {
+    if targets.drag.is_some_and(|widget| foreign_target(ctx, widget)) {
+        return false;
+    }
+    match press_winners(ctx, at, targets, PointerButton::Primary).drag {
+        None => true,
+        Some((winner, _)) => winner.sense.contains(craft_behavior::Sense::YIELDS_Y),
+    }
 }
 
 /// What one pass's finger events made of the touch.
@@ -433,7 +521,13 @@ pub(crate) fn begin(ctx: &Context, hit: HitSizes, latched: craft_keymap::Mods) {
     let egui_press_layer = egui_origin.and_then(|origin| ctx.layer_id_at(origin));
     let other_pressed =
         read.events.iter().any(|event| matches!(event, PointerEvent::Pressed { button: PointerButton::Middle | PointerButton::Secondary, .. }));
-    let (events, targets, touched, moved, release_mods) = PerViewport::<Memory>::with(ctx, viewport, |memory| {
+    // Where a finger lands, whether a vertical drag from there scrolls (asked outside the memory's borrow).
+    let yields_at_start = read
+        .touches
+        .iter()
+        .find(|finger| finger.phase == TouchPhase::Start)
+        .map(|finger| touch_yields(ctx, finger.pos, PressTargets { click: hits.0, drag: hits.1 }));
+    let (events, targets, touched, moved, release_mods, one) = PerViewport::<Memory>::with(ctx, viewport, |memory| {
         match egui_origin {
             Some(origin) => {
                 if any_pressed || memory.egui_held_press.map(|(at, _)| at) != Some(origin) {
@@ -495,8 +589,12 @@ pub(crate) fn begin(ctx: &Context, hit: HitSizes, latched: craft_keymap::Mods) {
             // A release the input hook added carries no modifiers of its own: it ends the press with the held ones.
             memory.release_mods.keep(released.button, if released.synthesized { mods } else { released.mods });
         }
-        (events, memory.press_targets, memory.taps.feed(&read.touches, read.time), moved, memory.release_mods.clone())
+        let touched = memory.taps.feed(&read.touches, read.time);
+        let one = memory.one.feed(&read.touches, memory.taps.down.len(), hit.slop, yields_at_start);
+        (events, memory.press_targets, touched, moved, memory.release_mods.clone(), one)
     });
+    // A finger that turned into a scroll ends the presses it started, as a second finger landing does.
+    let touched = Touched { landed: touched.landed || one.yielded, ..touched };
     // Where a modal holds the wheel off the canvas, a tap is not reported and a touch under way is dropped, by the
     // wheel's own rule.
     let tap = touched.tap.filter(|tap| sampler::wheel_allowed(ctx, tap.at));
@@ -527,7 +625,11 @@ pub(crate) fn begin(ctx: &Context, hit: HitSizes, latched: craft_keymap::Mods) {
         kind: read.kind,
         verified_kind: read.verified_kind,
         sample: read.sample,
-        multi_touch: read.multi_touch.map(|(translation, zoom, rotation, center)| MultiTouch::new(translation, zoom, rotation, center)),
+        multi_touch: read
+            .multi_touch
+            .map(|(translation, zoom, rotation, center)| MultiTouch::new(translation, zoom, rotation, center))
+            // the scrolling finger pans like two fingers do
+            .or_else(|| (one.pan != Vec2::ZERO).then(|| MultiTouch::new(one.pan, 1.0, 0.0, read.pos.unwrap_or(Pos2::ZERO)))),
         scroll,
         zoom: wheel_zoom,
         rotation: read.rotation,
