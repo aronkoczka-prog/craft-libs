@@ -328,7 +328,8 @@ impl Component for LabelLeaf {
         if self.claimed {
             Sense::empty()
         } else if self.scrub {
-            Sense::CLICK | Sense::DRAG
+            // (a finger that starts out vertical on it scrolls instead: `Sense::YIELDS_Y`)
+            Sense::CLICK | Sense::DRAG | Sense::YIELDS_Y
         } else {
             Sense::CLICK
         }

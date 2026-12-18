@@ -263,8 +263,7 @@ fn decide_step(ui: &mut Ui, env: &Env, input: &LabelIn<'_>) -> Decided {
     }
     let slot = reset_slot(env, input.side, reset.is_some());
     let mut leaf = LabelLeaf::new(input.side.kind.shown(input.text).clone(), slot);
-    // (Android fork: no label scrubs on a touch screen: a drag there scrolls)
-    leaf.scrub = input.enabled && !cfg!(target_os = "android") && (input.side.scrub || scope::last_scrub(&ctx, input.scope));
+    leaf.scrub = input.enabled && (input.side.scrub || scope::last_scrub(&ctx, input.scope));
     leaf.resettable = reset.is_some();
     leaf.differs = reset.as_ref().is_some_and(|fact| fact.differs);
     leaf.default = reset.as_ref().and_then(|fact| fact.default.clone());

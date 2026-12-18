@@ -1515,8 +1515,8 @@ impl<V: NumberValue + 'static> Component for NumberField<'_, V> {
     /// A drag on the body scrubs a field that is not in edit, unless only the label scrubs; the wheel steps the value.
     fn sense(&self) -> Sense {
         let sense = Sense::CLICK | Sense::FOCUS | Sense::TAKE_FOCUS | Sense::WHEEL_Y;
-        // (Android fork: no scrub there, so nothing for a drag on the body to claim: it scrolls)
-        if self.label_scrub_only || cfg!(target_os = "android") { sense } else { sense | Sense::DRAG }
+        // (a finger that starts out vertical on the body scrolls instead: `Sense::YIELDS_Y`)
+        if self.label_scrub_only { sense } else { sense | Sense::DRAG | Sense::YIELDS_Y }
     }
 
     fn measure(&mut self, cx: &MeasureCx<'_, Self>) -> Vec2 {
@@ -1689,6 +1689,10 @@ impl<V: NumberValue + 'static> Component for NumberField<'_, V> {
     fn scrub(&self) -> Option<Scrub<V>> {
         let rule = self.rule();
         let step = self.scrub_step.filter(|step| step.is_finite() && *step > 0.0).unwrap_or(rule.step);
+        // A touch screen (Android fork): a drag on a number never sets it, a finger's drag is for scrolling (the
+        // vertical ones yield to it, `Sense::YIELDS_Y`); a rate that is all but nothing keeps the press and the tap as
+        // they are.
+        let step = if cfg!(target_os = "android") { 1e-9 } else { step };
         let drag = ValueDrag::relative(step, rule.bounds())
             .warp(true)
             .hide_cursor(true)
@@ -1733,16 +1737,13 @@ impl<V: NumberValue + 'static> Component for NumberField<'_, V> {
             move |number| plain(number, number),
         )
         .write_from_start(move |start, number| write(start, number));
-        // (Android fork: a finger drag on a number scrolls, it never sets the value: no scrub source at all, and the
-        // field is then the options bar's kind, where a tap enters the field)
-        let touch = cfg!(target_os = "android");
-        if !self.label_scrub_only && !touch {
+        if !self.label_scrub_only {
             scrub = scrub.on_field();
         }
-        if self.scrub && !touch {
+        if self.scrub {
             scrub = scrub.by_label();
         }
-        if let Some(range) = self.popup_slider.as_ref().filter(|_| self.track > 0.0 && !touch) {
+        if let Some(range) = self.popup_slider.as_ref().filter(|_| self.track > 0.0) {
             let shown = range.start() * scale..=range.end() * scale;
             let rate = (shown.end() - shown.start()) / f64::from(self.track);
             scrub = scrub.part(SLIDER, ValueDrag::relative(rate, shown).modifiers(self.pointer_modifiers));
