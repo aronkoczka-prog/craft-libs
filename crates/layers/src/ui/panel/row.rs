@@ -402,6 +402,9 @@ fn with_toggles<'r, T: LayerTree>(cx: &PanelContext<'_, T>, info: &LayerInfo, ro
     if info.soloed {
         eye = eye.on_tone(Tone::Warn);
     }
+    if let Some(tooltip) = cx.eye_tooltip {
+        eye = eye.tooltip(tooltip.clone());
+    }
     let mut row = row.toggle(eye);
     if cx.lock_column {
         row = row.toggle(ToggleCell::lock(LOCK, info.locks.any() || info.inherited_lock).name(named(&words.lock_cell, &info.name)));

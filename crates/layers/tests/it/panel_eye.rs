@@ -169,3 +169,35 @@ fn with_eye_alt_host_alt_and_alt_shift_on_an_eye_report_cell_clicks_and_toggle_n
     );
     assert!(cell_clicks(&own[0]).is_empty(), "and reports no cell click: {:?}", own[0]);
 }
+
+/// The tooltip a resting pointer shows on the eye of "Shown", over a panel given `tooltip` as its eyes' tooltip.
+fn eye_tooltip_shown(tooltip: Option<&'static str>) -> bool {
+    let mut tree = FakeLayers::default();
+    tree.add(None, LayerInfo::new("Shown", LayerKind::Pixel), false);
+    let tree = Tracked::new(tree);
+    let mut fixture = Fixture::new(move |ui| {
+        let panel = LayersPanel::new(&tree).eye_alt(EyeAlt::Host);
+        let panel = match tooltip {
+            Some(tooltip) => panel.eye_tooltip(tooltip),
+            None => panel,
+        };
+        let _ = panel.show(ui);
+    });
+    fixture.room(Vec2::new(420.0, 560.0));
+    fixture.settle();
+    let eye = fixture.by_label("Visibility Shown").unwrap_or_else(|| panic!("no eye box for Shown")).rect.center();
+    fixture.frame(vec![pointer::moved(eye)]).idle(1);
+    // Past the tooltip delay
+    fixture.advance(1.0).idle(2);
+    fixture.by_label(EYE_TIP).is_some()
+}
+
+const EYE_TIP: &str = "Alt+click: show only this layer";
+
+/// A host whose Alt clicks on an eye do its own thing (`EyeAlt::Host`) says so in the eye's tooltip (`eye_tooltip`),
+/// as TextureCraft's eye said "Alt+click: show only this layer" (texturecraft#1326); a panel given none shows none.
+#[trial]
+fn an_eye_shows_the_hosts_tooltip_on_hover() {
+    assert!(eye_tooltip_shown(Some(EYE_TIP)), "the host's eye tooltip shows on a resting pointer");
+    assert!(!eye_tooltip_shown(None), "no eye tooltip without one");
+}

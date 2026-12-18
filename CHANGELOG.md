@@ -4,6 +4,20 @@ All crates share the workspace version. See [the versioning policy](docs/version
 
 ## Unreleased
 
+### craft-layers: a tooltip for the eyes
+
+- `LayersPanel::eye_tooltip(text)` gives every layer row's eye a tooltip, for a host whose clicks on an eye do more than
+  show or hide its layer (with `EyeAlt::Host`, what its Alt and Alt+Shift clicks do); effect and filter rows' eyes keep
+  none. Without it an eye shows no tooltip, as before; its accessible name is unchanged either way.
+
+### craft-ui-contract: a tooltip on an arena member that senses nothing else
+
+- A component that shows a tooltip (its own, its label as one, or rich content from `show_with_tip`) but senses nothing
+  of its own, shown in an arena
+  root's body (an info icon among the radios of a `RadioGroup`), now joins the arena with a shape that hovers, so the
+  pointer resting on it shows its tooltip. Before, it joined with no shape and its tooltip never showed (TextureCraft's
+  Mesh Export Options, texturecraft#1326). Such a component outside an arena already showed its tooltip.
+
 ### craft-audio: check a WAV file from its header alone
 
 - `wav_range::probe_header(source)` reads a RIFF/WAVE header without loading sample data: the file header, chunk headers
