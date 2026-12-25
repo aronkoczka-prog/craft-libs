@@ -236,8 +236,10 @@ impl OneFinger {
                             self.state = OneState::Scrolling { id, last: finger.pos };
                             out.yielded = true;
                             out.pan += moved;
+                            log::info!("touch: the finger scrolls (moved {moved:?} past slop {slop})");
                         } else {
                             self.state = OneState::Declined { id };
+                            log::info!("touch: the press keeps the finger (yields {yields}, moved {moved:?} past slop {slop})");
                         }
                     }
                 }
@@ -265,13 +267,20 @@ impl OneFinger {
 /// Whether a drag of a finger that lands at `at` goes to a scroll: nothing takes the drag there, or the shape that does
 /// gives up a vertical finger. A raw egui widget that senses a drag (the canvas) takes it.
 fn touch_yields(ctx: &Context, at: Pos2, targets: PressTargets) -> bool {
-    if targets.drag.is_some_and(|widget| foreign_target(ctx, widget)) {
-        return false;
-    }
-    match press_winners(ctx, at, targets, PointerButton::Primary).drag {
-        None => true,
-        Some((winner, _)) => winner.sense.contains(craft_behavior::Sense::YIELDS_Y),
-    }
+    let foreign = targets.drag.is_some_and(|widget| foreign_target(ctx, widget));
+    let winners = press_winners(ctx, at, targets, PointerButton::Primary);
+    let yields = !foreign
+        && match winners.drag {
+            None => true,
+            Some((winner, _)) => winner.sense.contains(craft_behavior::Sense::YIELDS_Y),
+        };
+    log::info!(
+        "touch down at {at:?}: egui drag target {:?}, raw egui widget {foreign}, drag winner sense {:?}, click winner sense {:?}: a vertical drag scrolls {yields}",
+        targets.drag,
+        winners.drag.map(|(winner, _)| winner.sense),
+        winners.click.map(|(winner, _)| winner.sense)
+    );
+    yields
 }
 
 /// What one pass's finger events made of the touch.
