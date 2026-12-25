@@ -492,7 +492,9 @@ pub(crate) fn begin(ctx: &Context, pointer_scoped_field_wheel: bool) {
         || pinched
         || zoom_lines != Vec2::ZERO
         || zoom_fine
-        || frame.as_ref().is_some_and(|frame| frame.multi_touch.is_some() || frame.zoom != 1.0 || frame.rotation != 0.0);
+        || frame.as_ref().is_some_and(|frame| {
+            frame.multi_touch.is_some() || frame.finger_scroll != Vec2::ZERO || frame.zoom != 1.0 || frame.rotation != 0.0
+        });
     let under = hover.filter(|_| wheel_like).and_then(|at| crate::runtime::overlay::layer_under(ctx, at));
     let wake = PerViewport::<State>::with(ctx, viewport, |state| {
         state.last = std::mem::take(&mut state.this);
@@ -567,10 +569,12 @@ pub(crate) fn begin(ctx: &Context, pointer_scoped_field_wheel: bool) {
                 held_zoom: 1.0,
             });
             let (unit, phase, mods, source) = (read.unit, read.phase, read.mods, read.source);
+            // One finger on a touch screen scrolls like fingers on a trackpad: points, following the finger.
+            let source = if frame.finger_scroll != Vec2::ZERO && wheel_in.is_none() { WheelSource::Trackpad } else { source };
             let (touch_zoom, touch_rotation, touch_pan) =
                 frame.multi_touch.map_or((1.0, 0.0, Vec2::ZERO), |touch| (touch.zoom, touch.rotation, touch.translation));
             // The pass's own pinch steps and zoom-modifier wheel deltas; the fingers' factor is `touch_zoom` alone.
-            let (mut scroll, mut zoom) = (read.scroll, frame.zoom);
+            let (mut scroll, mut zoom) = (read.scroll + frame.finger_scroll, frame.zoom);
             // A device's end reaches the gesture's owner even when it moves nothing.
             let device_end = wheel_in.is_some() && matches!(phase, WheelPhase::End | WheelPhase::Cancel);
             let moves = scroll != Vec2::ZERO

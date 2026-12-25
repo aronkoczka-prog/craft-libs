@@ -84,6 +84,9 @@ pub struct PointerFrame {
     pub multi_touch: Option<MultiTouch>,
     /// Wheel and trackpad scroll, in points.
     pub scroll: Vec2,
+    /// How far one finger on a touch screen scrolled in this pass (`OneFinger`): added to the wheel's scroll for the
+    /// scroll regions under it, in points, the way the content follows the finger.
+    pub finger_scroll: Vec2,
     /// Pinch and Ctrl or Cmd with the wheel, folded into one factor.
     pub zoom: f32,
     /// The pass's summed `Event::Rotate` radians.
@@ -191,7 +194,7 @@ pub(crate) struct Memory {
 /// One finger on a touch screen. It scrolls what it drags when the drag is vertical and nothing takes it: no shape
 /// under it senses a drag (a panel's empty ground, a label, a number field), or the shape that does gives up a
 /// vertical finger ([`craft_behavior::Sense::YIELDS_Y`], a sideways slider). It then ends the presses that are open
-/// (as a second finger would: `PressCancel::Gesture`) and moves the view as the two-finger pan does. A sideways or
+/// (as a second finger would: `PressCancel::Gesture`) and scrolls what it is over as a wheel would. A sideways or
 /// diagonal-to-sideways start, a shape that takes the drag, a raw egui widget that does, and a second finger leave
 /// everything to the press as before.
 #[derive(Default)]
@@ -634,11 +637,8 @@ pub(crate) fn begin(ctx: &Context, hit: HitSizes, latched: craft_keymap::Mods) {
         kind: read.kind,
         verified_kind: read.verified_kind,
         sample: read.sample,
-        multi_touch: read
-            .multi_touch
-            .map(|(translation, zoom, rotation, center)| MultiTouch::new(translation, zoom, rotation, center))
-            // the scrolling finger pans like two fingers do
-            .or_else(|| (one.pan != Vec2::ZERO).then(|| MultiTouch::new(one.pan, 1.0, 0.0, read.pos.unwrap_or(Pos2::ZERO)))),
+        multi_touch: read.multi_touch.map(|(translation, zoom, rotation, center)| MultiTouch::new(translation, zoom, rotation, center)),
+        finger_scroll: one.pan,
         scroll,
         zoom: wheel_zoom,
         rotation: read.rotation,
@@ -931,6 +931,7 @@ pub(crate) fn frame_raw(ctx: &Context) -> PointerFrame {
         sample: None,
         multi_touch: None,
         scroll: Vec2::ZERO,
+        finger_scroll: Vec2::ZERO,
         zoom: 1.0,
         rotation: 0.0,
         slop: 0.0,
