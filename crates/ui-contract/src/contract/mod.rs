@@ -233,7 +233,8 @@ impl ShowShape for shape::Body {
 
 impl ShowShape for shape::Items {
     const KIND: ShapeKind = ShapeKind::Items;
-    const DEFAULT_SENSE: Sense = Sense::CLICK.union(Sense::DRAG).union(Sense::FOCUS).union(Sense::TAKE_FOCUS);
+    // (`YIELDS_Y`: a finger that starts out vertical on a row or a card scrolls the list; a sideways start drags it)
+    const DEFAULT_SENSE: Sense = Sense::CLICK.union(Sense::DRAG).union(Sense::FOCUS).union(Sense::TAKE_FOCUS).union(Sense::YIELDS_Y);
 }
 
 /// A token only craft-ui can build: the private field and `pub(crate)` constructor let derive output in any
