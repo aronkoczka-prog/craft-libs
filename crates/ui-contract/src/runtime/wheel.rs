@@ -492,9 +492,9 @@ pub(crate) fn begin(ctx: &Context, pointer_scoped_field_wheel: bool) {
         || pinched
         || zoom_lines != Vec2::ZERO
         || zoom_fine
-        || frame.as_ref().is_some_and(|frame| {
-            frame.multi_touch.is_some() || frame.finger_scroll != Vec2::ZERO || frame.zoom != 1.0 || frame.rotation != 0.0
-        });
+        || frame
+            .as_ref()
+            .is_some_and(|frame| frame.multi_touch.is_some() || frame.finger_scroll != Vec2::ZERO || frame.zoom != 1.0 || frame.rotation != 0.0);
     let under = hover.filter(|_| wheel_like).and_then(|at| crate::runtime::overlay::layer_under(ctx, at));
     let wake = PerViewport::<State>::with(ctx, viewport, |state| {
         state.last = std::mem::take(&mut state.this);
