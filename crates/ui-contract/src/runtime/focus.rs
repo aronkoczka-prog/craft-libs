@@ -1688,7 +1688,8 @@ pub(crate) fn end(ctx: &Context) {
     let focused = egui_focus::focused(ctx);
     let on_app_widget = focused.is_some_and(app_widget);
     let frame = crate::runtime::egui::pass::frame_nr(ctx, viewport);
-    let acts = with(ctx, |state| nav::end(state, focused, on_app_widget, frame));
+    let finger = crate::runtime::pointer::finger_press(ctx);
+    let acts = with(ctx, |state| nav::end(state, focused, on_app_widget, frame, finger));
     apply(ctx, acts);
     settle_given(ctx, app_widget);
     // Escape over a captured framework press or drag cancels it (`frame::begin_pass`), whatever egui has focused.

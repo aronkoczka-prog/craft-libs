@@ -185,6 +185,8 @@ pub(crate) struct Memory {
     taps: Taps,
     /// One finger on a touch screen: whether it scrolls what it drags.
     one: OneFinger,
+    /// What the pass's finger means for the focus of what it pressed (`finger_press`).
+    finger: Option<FingerPress>,
     /// Where the pointer's last move went, until the pointer leaves the window.
     last_move: Option<Pos2>,
     /// The pass whose move changed position or entered the viewport.
@@ -214,19 +216,38 @@ enum OneState {
     Declined { id: TouchId },
 }
 
+/// A finger whose vertical drag would scroll, as the focus step sees it: its press moves no focus until it ends as a
+/// tap, so a scroll that starts on a field never raises the on-screen keyboard.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FingerPress {
+    /// Down and not past slop.
+    Waiting,
+    /// Lifted within slop in this pass.
+    Tapped,
+    /// It turned into a scroll or a drag.
+    Moved,
+}
+
+/// The running viewport's finger press of this pass, `None` where the press itself moves focus (a mouse, a pen, a
+/// finger on something that keeps its drag).
+pub(crate) fn finger_press(ctx: &Context) -> Option<FingerPress> {
+    PerViewport::<Memory>::with(ctx, pass::current_viewport(ctx), |memory| memory.finger)
+}
+
 /// What one pass's finger events made of the single finger.
 struct OneOut {
     /// The finger turned into a scroll in this pass: the open presses end.
     yielded: bool,
     /// How far the scrolling finger moved in this pass.
     pan: Vec2,
+    press: Option<FingerPress>,
 }
 
 impl OneFinger {
     /// Follows the pass's finger events. `yields_at_start` says, for a finger that landed in the pass, whether a drag
     /// from there goes to a scroll ([`touch_yields`]); `fingers_down` counts the fingers still down after the pass.
     fn feed(&mut self, fingers: &[input::Finger], fingers_down: usize, slop: f32, yields_at_start: Option<bool>) -> OneOut {
-        let mut out = OneOut { yielded: false, pan: Vec2::ZERO };
+        let mut out = OneOut { yielded: false, pan: Vec2::ZERO, press: None };
         for finger in fingers {
             match (finger.phase, self.state) {
                 (TouchPhase::Start, _) => {
@@ -239,9 +260,11 @@ impl OneFinger {
                             self.state = OneState::Scrolling { id, last: finger.pos };
                             out.yielded = true;
                             out.pan += moved;
+                            out.press = Some(FingerPress::Moved);
                             log::info!("touch: the finger scrolls (moved {moved:?} past slop {slop})");
                         } else {
                             self.state = OneState::Declined { id };
+                            out.press = yields.then_some(FingerPress::Moved);
                             log::info!("touch: the press keeps the finger (yields {yields}, moved {moved:?} past slop {slop})");
                         }
                     }
@@ -253,6 +276,9 @@ impl OneFinger {
                 (TouchPhase::End | TouchPhase::Cancel, OneState::Pending { id, .. } | OneState::Scrolling { id, .. } | OneState::Declined { id })
                     if id == finger.id =>
                 {
+                    if matches!(self.state, OneState::Pending { yields: true, .. }) {
+                        out.press = Some(if finger.phase == TouchPhase::End { FingerPress::Tapped } else { FingerPress::Moved });
+                    }
                     self.state = OneState::Idle;
                 }
                 _ => {}
@@ -262,6 +288,13 @@ impl OneFinger {
         if fingers_down > 1 {
             self.state = OneState::Idle;
             out.pan = Vec2::ZERO;
+            out.press = None;
+        } else if out.press.is_none() {
+            out.press = match self.state {
+                OneState::Pending { yields: true, .. } => Some(FingerPress::Waiting),
+                OneState::Scrolling { .. } => Some(FingerPress::Moved),
+                _ => None,
+            };
         }
         out
     }
@@ -603,6 +636,7 @@ pub(crate) fn begin(ctx: &Context, hit: HitSizes, latched: craft_keymap::Mods) {
         }
         let touched = memory.taps.feed(&read.touches, read.time);
         let one = memory.one.feed(&read.touches, memory.taps.down.len(), hit.slop, yields_at_start);
+        memory.finger = one.press;
         (events, memory.press_targets, touched, moved, memory.release_mods.clone(), one)
     });
     // A finger that turned into a scroll ends the presses it started, as a second finger landing does.

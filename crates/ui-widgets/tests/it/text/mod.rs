@@ -28,6 +28,7 @@ pub(crate) mod number_popup_escape;
 pub(crate) mod number_put_back;
 pub(crate) mod number_scrub_step;
 pub(crate) mod number_select;
+pub(crate) mod number_touch;
 pub(crate) mod number_width;
 pub(crate) mod part_layout;
 pub(crate) mod rtl_paragraph;

@@ -4,6 +4,7 @@
 use super::{Act, BeginIn, DialogFocus, FocusOrigin, FocusTarget, Initial, PickedIn, State, Stop, StopKey, StopRec, TabReach};
 use crate::runtime::egui::focus as egui_focus;
 use crate::runtime::egui::memory::FastMap;
+use crate::runtime::pointer::FingerPress;
 use craft_behavior::nav::step;
 use craft_behavior::{Arrows, MoveMods, NavMove, NavOutline, NavStep, ScopeKind};
 use egui::{Context, Id};
@@ -1034,10 +1035,10 @@ pub(super) fn begin(state: &mut State, input: BeginIn) -> (Vec<Act>, Vec<String>
 
 /// The end hook's focus moves, and the record the next input hook reads.
 /// `on_app_widget`: `focused` is an app's own widget (`State::app_widget`).
-pub(super) fn end(state: &mut State, focused: Option<Id>, on_app_widget: bool, frame: u64) -> Vec<Act> {
+pub(super) fn end(state: &mut State, focused: Option<Id>, on_app_widget: bool, frame: u64, finger: Option<FingerPress>) -> Vec<Act> {
     // The moves below belong to the next frame's passes.
     state.frame = frame + 1;
-    let mut acts = state.apply_press(focused, on_app_widget);
+    let mut acts = state.apply_press(focused, on_app_widget, finger);
     // A layer that appeared in this pass took focus already, and a component that asked for it in this pass has it: the
     // press of the pass does not take it back.
     if state.entered || state.asked {

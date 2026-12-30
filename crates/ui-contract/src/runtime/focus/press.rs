@@ -4,6 +4,7 @@
 use super::nav::declared_canvas;
 use super::{Act, State, StopKey};
 use crate::runtime::egui::focus as egui_focus;
+use crate::runtime::pointer::FingerPress;
 use crate::runtime::{pointer, sampler};
 use craft_behavior::PartRef;
 use craft_behavior::Winner;
@@ -58,6 +59,8 @@ struct Plan {
 #[derive(Default)]
 pub(crate) struct PressState {
     plan: Option<Plan>,
+    /// The focus move of a finger press that may still become a scroll: applied when it ends as a tap.
+    waiting: Option<Plan>,
     pub(super) commit_now: Option<Id>,
     /// `commit_now` was asked for by a close, a chord or a drop (`commit_focused`), not by the press.
     pub(super) commit_asked: bool,
@@ -159,8 +162,21 @@ impl State {
     /// the component, whatever has it. A press nothing takes ends the focus of a component only: it leaves the app's
     /// document canvas focused (`declared_canvas`), and when `focused` is an app's own widget (`on_app_widget`),
     /// egui's own surrender rule, by the app's `surrender_focus_on`, decides whether a press elsewhere takes it.
-    pub(super) fn apply_press(&mut self, focused: Option<Id>, on_app_widget: bool) -> Vec<Act> {
-        let Some(plan) = self.press.plan.take() else { return Vec::new() };
+    pub(super) fn apply_press(&mut self, focused: Option<Id>, on_app_widget: bool, finger: Option<FingerPress>) -> Vec<Act> {
+        let mut plan = self.press.plan.take();
+        if finger.is_some() && plan.as_ref().is_some_and(|plan| plan.kind == PressFocus::Take) {
+            self.press.waiting = plan.take();
+        }
+        match finger {
+            Some(FingerPress::Waiting) => {}
+            Some(FingerPress::Tapped) => {
+                if let Some(waited) = self.press.waiting.take() {
+                    return self.take_focus(&waited);
+                }
+            }
+            Some(FingerPress::Moved) | None => self.press.waiting = None,
+        }
+        let Some(plan) = plan else { return Vec::new() };
         match plan.kind {
             PressFocus::Take => self.take_focus(&plan),
             PressFocus::Release if plan.was_text => match plan.pane {
