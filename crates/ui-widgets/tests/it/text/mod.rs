@@ -5,6 +5,7 @@ pub(crate) mod colored;
 pub(crate) mod edit_menu;
 pub(crate) mod edit_menu_states;
 pub(crate) mod edit_run;
+pub(crate) mod field_touch;
 pub(crate) mod fields;
 pub(crate) mod hex;
 pub(crate) mod hex_short_input;

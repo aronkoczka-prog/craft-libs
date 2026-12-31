@@ -460,8 +460,11 @@ fn show_idle(ui: &mut Ui, run: &IdleRun, layout: impl FnOnce(&Ui) -> std::sync::
         return None;
     }
     let reach = ui.style().interaction.interact_radius + 1.0;
-    let near = ctx
-        .pointer_latest_pos()
+    // A finger that lifts takes its pointer away in the same pass, and the tap is the widget's to take: egui's widget
+    // is what focuses on a click.
+    let pointer_at =
+        ctx.pointer_latest_pos().or_else(|| ctx.input(|input| input.pointer.any_released().then(|| input.pointer.interact_pos()).flatten()));
+    let near = pointer_at
         .map(|at| ctx.layer_transform_from_global(ui.layer_id()).map_or(at, |to_layer| to_layer * at))
         .is_some_and(|at| place.response.union(rect).expand(reach).contains(at));
     if near {
